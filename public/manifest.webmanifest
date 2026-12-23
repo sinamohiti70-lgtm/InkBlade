@@ -1,0 +1,16 @@
+{
+  "name":"Inkblade",
+  "short_name":"Inkblade",
+  "description":"Endless one-hit sword duels painted in ink.",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "orientation":"any",
+  "theme_color":"#f8e4ca",
+  "background_color":"#ffe8cf",
+  "icons":[
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

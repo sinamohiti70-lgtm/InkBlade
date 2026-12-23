@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f8e4ca" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <title>Inkblade</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <canvas id="land"></canvas>
+      <div id="surface" aria-label="Draw a stroke to duel"></div>
+      <section id="menu">
+        <h1 aria-label="Inkblade"><canvas id="title" width="1800" height="560"></canvas></h1>
+        <button class="action" id="play">Duel</button>
+        <button id="help">
+          <svg viewBox="0 0 24 24"><path d="M12 6Q6 2 2 5v14q5-3 10 0 5-3 10 0V5Q18 2 12 6v13" /></svg>How
+          to play
+        </button>
+      </section>
+      <nav id="tools">
+        <button id="mute" aria-label="Mute">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor" />
+            <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+            <path id="silent" d="m17 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="options" aria-label="Settings">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="m10 2-.7 2.3-2.1 1.2L5 5.1 3 8.5l1.6 1.8v3.4L3 15.5l2 3.4 2.2-.4 2.1 1.2L10 22h4l.7-2.3 2.1-1.2 2.2.4 2-3.4-1.6-1.8v-3.4L21 8.5l-2-3.4-2.2.4-2.1-1.2L14 2z"
+            />
+            <circle cx="12" cy="12" r="3.7" />
+          </svg>
+        </button>
+      </nav>
+      <section id="how" class="modal" hidden>
+        <h2>How to play</h2>
+        <div class="tips">
+          <article>
+            <svg viewBox="0 0 128 82">
+              <path d="m9 73 89-61 4 7z" fill="currentColor" />
+              <path d="m93 8 14 16m-6-9 16-11" stroke-width="6" />
+              <path d="m39 7 45 69" stroke="#0095ab" stroke-width="5" />
+              <path d="m58 24-4-11m14 25 16 1m-24 7-8 12" stroke="#b48a0d" />
+            </svg>
+            <h3>Cross the blade</h3>
+            Drag as the sword swings. Cross at a right angle for a strong block. A shallow stroke slips.
+            Lift and try again.
+          </article>
+          <article>
+            <svg viewBox="0 0 128 82">
+              <circle cx="64" cy="23" r="17" fill="currentColor" />
+              <path d="M64 36 54 77m10-34 28 17 27-6M64 43 38 32 11 42" stroke-width="9" />
+              <path d="m22 78 78-55" stroke="#bd2413" stroke-width="5" />
+            </svg>
+            <h3>Cut the opening</h3>
+            Watch for another swing. When the guard drops, draw a fresh stroke across the body. One hit ends
+            the duel.
+          </article>
+          <article>
+            <svg viewBox="0 0 128 82">
+              <path d="M65 4Q34 46 65 46T65 4" fill="currentColor" />
+              <path d="M13 62h102" stroke="#0003" stroke-width="9" />
+              <path d="M13 62h63" stroke-width="9" />
+            </svg>
+            <h3>Save your ink</h3>
+            Short strokes cost less. Ink fades after 0.3 seconds. Rest to refill. A centered, square block
+            just before impact earns 5 ink.
+          </article>
+        </div>
+        <button class="action close">Back</button>
+      </section>
+      <section id="settings" class="modal" hidden>
+        <h2>Settings</h2>
+        <label>Music<input id="music" type="range" min="0" max="1" step=".01" /></label>
+        <label>Effects<input id="effects" type="range" min="0" max="1" step=".01" /></label>
+        <label>Mute<input type="checkbox" id="muted" /></label>
+        <label>Reduced motion<input type="checkbox" id="motion" /></label>
+        <button class="action close">Done</button>
+      </section>
+      <section id="hud" hidden>
+        <div id="reserve">
+          <span id="score">0</span>
+          <div id="well"><div id="ink"></div></div>
+        </div>
+        <button id="pause" aria-label="Pause">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></svg>
+        </button>
+      </section>
+      <section id="pauseMenu" class="modal" hidden>
+        <h2>Paused</h2>
+        <button class="action" id="resume">Resume</button>
+        <button id="adjust">Settings</button>
+        <button id="leave">Main menu</button>
+      </section>
+      <section id="over" class="modal" hidden>
+        <h2>Defeated</h2>
+        <p id="reason"></p>
+        <p id="record"></p>
+        <button class="action" id="retry">Retry</button>
+        <button id="back">Main menu</button>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

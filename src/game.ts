@@ -19,6 +19,7 @@ import {
   stance,
   prepare,
   swing,
+  followThrough,
   interceptPose,
   exposed,
   blend,
@@ -99,6 +100,9 @@ export class Game {
   }
   get finished() {
     return this.phase === 'dead' || this.phase === 'won'
+  }
+  get showingCut() {
+    return this.phase === 'dead' && this.time - this.start < T.screenCut
   }
   get beat() {
     return this.pattern.beats[this.beatIndex]
@@ -202,6 +206,8 @@ export class Game {
         return blend(this.origin, prepare(b, 1), smooth(u / T.raised))
       case 'attack':
         return this.attackPose(this.time)
+      case 'dead':
+        return followThrough(b, this.origin, this.time - this.start)
       case 'recoil':
         return blend(
           this.origin,
@@ -240,6 +246,7 @@ export class Game {
     }
   }
   interpolated(target: number) {
+    if (this.phase === 'dead') return this.rig()
     return this.rig(
       !this.alive ? this.origin : blend(this.previous, this.pose(), clamp((target - this.time) / T.step)),
     )

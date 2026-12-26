@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Game } from '../src/game'
 import { Stroke, Ink } from '../src/ink'
 import { guardProfile, plan, roster } from '../src/ai'
-import { solve, swing, prepare } from '../src/rig'
+import { solve, swing, prepare, followThrough } from '../src/rig'
 import {
   at,
   axis,
@@ -234,7 +234,36 @@ test('all eight cuts travel in their telegraphed direction in both orientations'
         previous = current
       }
       assert.ok(dot(sub(previous, start), motion) > 300)
+      const contact = previous
+      for (let i = 1; i <= 4; i++) {
+        const pose = followThrough(beat, swing(beat, 1), T.followThrough * i / 4)
+        const current = at(solve(pose, view, 0, roster[1]).blade, 0.45)
+        assert.ok(dot(sub(current, previous), motion) > 0)
+        previous = current
+      }
+      assert.ok(dot(sub(previous, contact), motion) > 30)
     }
   }
   assert.equal(seen.size, 8)
+})
+
+test('only an unblocked impact cuts the screen and input cannot reverse it', () => {
+  for (const blocked of [true, false]) {
+    const g = startedDuel(235)
+    const impact = T.prep + T.swing
+    g.advance(impact - 70)
+    assert.equal(g.showingCut, false)
+    if (blocked) block(g, 90)
+    g.advance(impact + T.step)
+    assert.equal(g.showingCut, !blocked)
+    if (!blocked) {
+      swipe(g, g.time, v(100, 550), v(900, 550))
+      g.advance(impact + T.screenCut - T.step)
+      assert.ok(g.showingCut)
+      assert.equal(g.score, 0)
+      g.advance(impact + T.screenCut + T.step)
+      assert.equal(g.showingCut, false)
+      assert.equal(g.phase, 'dead')
+    }
+  }
 })

@@ -6,7 +6,7 @@ import { Game } from './game'
 import { Pen, viewport } from './input'
 import { prefs, save } from './persistence'
 import { paper, type C } from './brush'
-import { Effects, air, paint } from './effects'
+import { Effects, air, paint, screenCut } from './effects'
 import { shadow } from './fighter'
 import { landscape } from './scenery'
 import { type View, solve, rest } from './rig'
@@ -154,12 +154,17 @@ function render(c: C, now: number) {
     size: view.w > 1150 ? 0.96 : Math.min(0.86, (0.54 * view.h) / 1000),
     lean: 27,
   }
-  const rig = g
-    ? g.interpolated(clock(now))
-    : solve(pose, view, now, roster[mode === 'pick' ? selected : 0])
+  const rig =
+    g?.phase === 'dead' && prefs.reduced
+      ? g.rig(g.origin)
+      : g
+        ? g.interpolated(clock(now))
+        : solve(pose, view, now, roster[mode === 'pick' ? selected : 0])
   air(c, view, rig.style.home, g?.time ?? now)
-  if (g) fx.draw(c, g, rig, pen.preview)
-  else {
+  if (g) {
+    fx.draw(c, g, rig, pen.preview)
+    if (g.showingCut) screenCut(c, g, el('land') as HTMLCanvasElement)
+  } else {
     // On short portrait layouts, keep the preview above the menu controls.
     if (view.w <= 1150) c.translate(0, -Math.max(0, 410 - view.h * 0.2))
     shadow(c, rig)
@@ -280,7 +285,8 @@ class Stage extends Phaser.Scene {
         prefs.best = g.score
         save()
       }
-      if (g.finished) {
+      if (g.showingCut) el('hud').hidden = true
+      if (g.finished && !g.showingCut) {
         ended = performance.now()
         const won = g.phase === 'won'
         el('outcome').textContent = won ? 'Victory' : 'Defeated'

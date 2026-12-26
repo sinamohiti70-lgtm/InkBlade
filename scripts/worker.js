@@ -23,11 +23,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return
-  const key = request.mode === 'navigate' ? 'index.html' : request
+  // Check for new releases on launch without interrupting an active duel.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request, { cache: 'no-cache' })
+        .then((response) => {
+          if (!response.ok) throw new Error('Page unavailable')
+          return response
+        })
+        .catch(() => caches.open(VERSION).then((cache) => cache.match('index.html'))),
+    )
+    return
+  }
   event.respondWith(
     caches
       .open(VERSION)
-      .then((cache) => cache.match(key, { ignoreVary: true }))
+      .then((cache) => cache.match(request, { ignoreVary: true }))
       .then((hit) => hit || fetch(request)),
   )
 })

@@ -69,6 +69,8 @@ export const T = {
   weakOpen: 570,
   lift: 29,
   defeat: 820,
+  followThrough: 320,
+  screenCut: 720,
   approach: 530,
   shake: 115,
   retry: 380,

@@ -113,6 +113,23 @@ export function swing(beat: Beat, u: number, bladeU = u) {
   const blade = blend(start, end, drive(bladeU))
   return { ...p, grip: blade.grip, angle: blade.angle, reach: blade.reach }
 }
+
+// Carry the wrists past contact and let the hips settle over the planted feet.
+export function followThrough(beat: Beat, impact: Pose, elapsed: number): Pose {
+  const motion = dir((beat.direction * Math.PI) / 4)
+  const u = clamp(elapsed / T.followThrough)
+  const carry = 1 - (1 - u) ** 2
+  const settle = smooth(u)
+  return {
+    ...impact,
+    lean: impact.lean + motion.x * 32 * settle,
+    low: impact.low + (17 + motion.y * 19) * settle,
+    grip: add(impact.grip, mul(motion, 138 * carry)),
+    // On diagonals, lead with the hands to keep the tip moving past the corner.
+    angle: impact.angle - beat.mirror * (beat.direction % 2 ? 0.28 : 0.66) * carry,
+    reach: impact.reach - 0.16 * settle,
+  }
+}
 // Fold the hands toward the center for a low block so either ankle is in
 // reach. The body sinks into the stance while the feet stay planted.
 export function interceptPose(origin: Pose, rig: Rig, aim: V, speed: number) {

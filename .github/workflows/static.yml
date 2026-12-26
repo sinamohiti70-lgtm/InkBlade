@@ -1,11 +1,10 @@
 name: Deploy Inkblade to Pages
 
 on:
-  # Runs on pushes targeting the default branch
-  push:
-    branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
+  # Run from main to respect the github-pages environment's branch restriction.
+  workflow_run:
+    workflows: ["Inkblade release published"]
+    types: [completed]
   workflow_dispatch:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
@@ -23,13 +22,26 @@ concurrency:
 jobs:
   # Single deploy job since we're just deploying
   deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Resolve the latest stable release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          git check-ref-format "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Deploying $tag"
+      - name: Checkout release
         uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -37,6 +49,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Record deployed version
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: printf '%s %s\n' "$RELEASE_TAG" "$(git rev-parse HEAD)" > dist/version.txt
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact

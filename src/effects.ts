@@ -1,4 +1,4 @@
-import { type C, black, line, oval, paper, path, red, streak } from './brush'
+import { type C, black, brush, line, oval, paper, path, red, streak } from './brush'
 import { type V, v, add, sub, unit, mul, perp, dir, lerp, clamp, smooth, at, axis } from './geometry'
 import { type Effect, type Game } from './game'
 import { type Rig, type View } from './rig'
@@ -65,6 +65,86 @@ function glow(c: C, p: V, radius: number, color: string, strength: number) {
   c.globalAlpha = strength
   c.fillRect(p.x - radius, p.y - radius, 2 * radius, 2 * radius)
   c.restore()
+}
+
+// The cut belongs to the viewer's plane. Split the whole painted scene,
+// including the landscape, along the direction of the incoming swing.
+export function screenCut(c: C, g: Game, land: HTMLCanvasElement) {
+  const { w, h } = g.view
+  const age = g.time - g.start
+  const reduced = prefs.reduced
+  const theta = (g.beat.direction * Math.PI) / 4 - 0.21 * g.beat.mirror
+  const half = Math.min(w / Math.abs(Math.cos(theta)), h / Math.abs(Math.sin(theta))) / 2 + 32
+  const sweep = reduced ? 1 : clamp(age / 155)
+  const tip = half * (2 * sweep - 1)
+  const open = reduced ? 0 : smooth((age - 125) / 210)
+  const fade = 1 - smooth((age - 510) / (T.screenCut - 510))
+  const rnd = random(73 + g.beat.direction)
+  c.save()
+  c.translate(500, 500)
+  c.rotate(theta)
+  const extent = Math.hypot(w, h)
+  if (open > 0 && fade > 0) {
+    // Sample the canvas in device pixels. Each half moves away from the seam
+    // so the second copy never samples pixels touched by the first one.
+    c.save()
+    c.resetTransform()
+    c.globalCompositeOperation = 'destination-over'
+    c.drawImage(land, 0, 0, c.canvas.width, c.canvas.height)
+    c.restore()
+    for (const sign of [-1, 1]) {
+      c.save()
+      c.beginPath()
+      c.rect(-extent, 0, 2 * extent, sign * extent)
+      c.clip()
+      c.translate(sign * open * fade * 21, sign * open * fade * 8)
+      c.rotate(sign * open * fade * 0.009)
+      c.rotate(-theta)
+      c.drawImage(c.canvas, -w / 2, -h / 2, w, h)
+      c.restore()
+    }
+  }
+  const shade = c.createRadialGradient(0, 0, 210, 0, 0, extent / 2)
+  shade.addColorStop(0, '#5e0e0600')
+  shade.addColorStop(1, '#640c04d9')
+  c.globalAlpha = fade * (reduced ? 0.4 : 0.85)
+  c.fillStyle = shade
+  c.fillRect(-extent, -extent, 2 * extent, 2 * extent)
+  c.globalAlpha = fade
+  c.beginPath()
+  c.rect(-extent, -extent, extent + tip, 2 * extent)
+  c.clip()
+  const pts = [],
+    widths = []
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24
+    pts.push(v(half * (2 * u - 1), (rnd() - 0.5) * 4))
+    widths.push((7 + 13 * Math.sin(u * Math.PI) + rnd() * 4) * (0.66 + 0.34 * open))
+  }
+  brush(c, pts, widths, '#991909', 54, 2.4)
+  brush(
+    c,
+    pts,
+    widths.map((r) => r * 0.57),
+    '#280f0d',
+    15,
+    0.65,
+  )
+  for (let i = 0; i < 110; i++) {
+    const x = (rnd() * 2 - 1) * half
+    const y = (rnd() < 0.5 ? -1 : 1) * (12 + rnd() ** 3 * 95) * (reduced ? 0.65 : 0.45 + open)
+    const size = 0.8 + rnd() ** 4 * 5
+    oval(c, v(x, y), size * 1.6, size * 0.7, red, 0.12)
+  }
+  c.globalAlpha = fade * (reduced ? 0.75 : 1 - 0.8 * smooth((age - 145) / 180))
+  streak(c, v(-half - 80, 0), v(half + 80, 0), 8, white)
+  c.restore()
+  if (!reduced && sweep < 1) {
+    const point = add(v(500, 500), mul(dir(theta), tip))
+    glow(c, point, 116, '#ffb35a', 0.95)
+    const ray = mul(perp(dir(theta)), 68)
+    streak(c, sub(point, ray), add(point, ray), 5, white)
+  }
 }
 // Light catches the steel at the end of the windup. Only the part of the
 // sweep already travelled leaves a wash, so the current edge stays distinct.

@@ -17,8 +17,9 @@ letter()
 options()
 const fx = new Effects()
 const el = (id: string) => document.getElementById(id)!
-type Mode = 'menu' | 'play' | 'pause' | 'over'
+type Mode = 'menu' | 'pick' | 'play' | 'pause' | 'over'
 let mode: Mode = 'menu',
+  selected = 0,
   duel: Game | undefined,
   epoch = 0,
   pen: Pen,
@@ -26,12 +27,35 @@ let mode: Mode = 'menu',
 let view: View = viewport(innerWidth, innerHeight)
 const clock = (stamp: number) => stamp - epoch
 const current = () => (mode === 'play' ? duel : undefined)
+const attackBar = el('attackBar')
+const attackFill = el('attackFill')
+const drawFirst = el('drawFirst')
+const healthBar = el('healthBar')
+healthBar.setAttribute('aria-valuemax', String(T.duelHealth))
+const segments = Array.from({ length: T.duelHealth }, () =>
+  healthBar.appendChild(document.createElement('span')),
+)
+function updateHealth(g: Game) {
+  if (!g.single || healthBar.getAttribute('aria-valuenow') === String(g.health)) return
+  healthBar.setAttribute('aria-valuenow', String(g.health))
+  segments.forEach((part, i) => part.classList.toggle('full', i < g.health))
+}
+function updateCue(g: Game) {
+  drawFirst.hidden = g.phase !== 'waiting'
+  const progress = prefs.attackBar ? g.attackProgress : undefined
+  attackBar.hidden = progress === undefined
+  if (progress === undefined) return
+  attackFill.style.transform = 'scaleX(' + progress + ')'
+  attackBar.classList.toggle('perfect', g.end - g.time <= T.perfectTime)
+  attackBar.setAttribute('aria-valuenow', String(Math.round(progress * 100)))
+}
 function display(next: Mode) {
   close()
   mode = next
   el('tools').hidden = mode !== 'menu'
   sound.mix(mode === 'play' ? 0.3 : 0)
   el('menu').hidden = mode !== 'menu'
+  el('picker').hidden = mode !== 'pick'
   el('hud').hidden = mode !== 'play'
   el('pauseMenu').hidden = mode !== 'pause'
   el('over').hidden = mode !== 'over'
@@ -39,15 +63,41 @@ function display(next: Mode) {
   duel?.cancel()
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
-function start() {
+const choices = roster.map((style, index) => {
+  const button = document.createElement('button')
+  button.title = style.name
+  button.setAttribute('aria-label', style.name)
+  button.onclick = () => selectOpponent(index)
+  el('roster').append(button)
+  return button
+})
+function selectOpponent(index: number) {
+  selected = (index + roster.length) % roster.length
+  el('foeName').textContent = roster[selected].name
+  el('foeHome').textContent = roster[selected].home
+  choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === selected)))
+}
+function pick() {
+  duel = undefined
+  selectOpponent(selected)
+  el('rules').textContent = 'Land ' + T.duelHealth + ' cuts to win. One hit defeats you.'
+  display('pick')
+}
+function start(opponent?: number) {
   const param = new URLSearchParams(location.search).get('seed')
   const seed =
     param !== null && Number.isFinite(+param)
       ? Number(param) >>> 0
       : crypto.getRandomValues(new Uint32Array(1))[0]
   fx.reset()
-  duel = new Game(seed, view)
-  console.info('Inkblade', seed, 0, duel.style.name)
+  duel = new Game(seed, view, opponent)
+  el('vitality').hidden = !duel.single
+  el('opponent').textContent = duel.style.name
+  el('inkLabel').hidden = !duel.single
+  el('score').hidden = duel.single
+  updateHealth(duel)
+  updateCue(duel)
+  console.info('Inkblade', seed, duel.rank, duel.style.name)
   epoch = performance.now()
   display('play')
 }
@@ -61,13 +111,18 @@ function resume() {
   }
 }
 function retry() {
-  if (mode === 'over' && performance.now() - ended > T.retry) start()
+  if (mode === 'over' && performance.now() - ended > T.retry) start(duel?.opponent)
 }
 function menu() {
   duel = undefined
   display('menu')
 }
-el('play').onclick = start
+el('play').onclick = () => start()
+el('single').onclick = el('changeFoe').onclick = pick
+el('prevFoe').onclick = () => selectOpponent(selected - 1)
+el('nextFoe').onclick = () => selectOpponent(selected + 1)
+el('fight').onclick = () => start(selected)
+el('cancelPick').onclick = menu
 el('pause').onclick = pause
 el('resume').onclick = resume
 el('retry').onclick = retry
@@ -79,6 +134,12 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('orientationchange', pause)
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return
+  if (mode === 'pick') {
+    if (e.code === 'Escape') menu()
+    if (e.code === 'ArrowRight') selectOpponent(selected + 1)
+    if (e.code === 'ArrowLeft') selectOpponent(selected - 1)
+    return
+  }
   if (e.code === 'Escape' && close()) return
   if (e.code === 'Escape' || e.code === 'KeyP') mode === 'pause' ? resume() : pause()
   if (e.code === 'KeyR' || (e.code === 'Enter' && mode === 'over')) retry()
@@ -93,10 +154,14 @@ function render(c: C, now: number) {
     size: view.w > 1150 ? 0.96 : Math.min(0.86, (0.54 * view.h) / 1000),
     lean: 27,
   }
-  const rig = g ? g.interpolated(clock(now)) : solve(pose, view, now, roster[0])
+  const rig = g
+    ? g.interpolated(clock(now))
+    : solve(pose, view, now, roster[mode === 'pick' ? selected : 0])
   air(c, view, rig.style.home, g?.time ?? now)
   if (g) fx.draw(c, g, rig, pen.preview)
   else {
+    // On short portrait layouts, keep the preview above the menu controls.
+    if (view.w <= 1150) c.translate(0, -Math.max(0, 410 - view.h * 0.2))
     shadow(c, rig)
     paint(c, rig, now)
   }
@@ -127,6 +192,7 @@ class Stage extends Phaser.Scene {
     }
   }
   prepareNext(w: number, h: number) {
+    if (duel?.single || mode === 'pick') return
     const scene = duel
       ? plan(duel.seed, duel.score + (duel.finishing ? 0 : 1), 0).style.home
       : roster[0].home
@@ -204,18 +270,26 @@ class Stage extends Phaser.Scene {
         sound.event(e)
         if (e.kind === 'arrival') console.info('Inkblade', g.seed, g.score, g.style.name)
       }
-      if (g.phase !== 'dead') sound.mix(g.attacking ? 1 : Math.min(0.8, 0.25 + g.score * 0.04))
+      if (!g.finished) sound.mix(g.attacking ? 1 : Math.min(0.8, 0.25 + g.rank * 0.04))
       if (el('score').textContent !== String(g.score)) el('score').textContent = String(g.score)
+      updateHealth(g)
+      updateCue(g)
       el('ink').style.transform = 'scaleX(' + g.ink.amount / T.capacity + ')'
       el('ink').style.background = g.ink.amount < T.low ? '#b62012' : ''
-      if (g.score > prefs.best) {
+      if (!g.single && g.score > prefs.best) {
         prefs.best = g.score
         save()
       }
-      if (g.phase === 'dead') {
+      if (g.finished) {
         ended = performance.now()
-        el('reason').innerText = g.reason
-        el('record').innerText = 'Kills  ' + g.score + '    ·    Best  ' + prefs.best
+        const won = g.phase === 'won'
+        el('outcome').textContent = won ? 'Victory' : 'Defeated'
+        el('reason').textContent = won ? 'You defeated the ' + g.style.name + '.' : g.reason
+        el('record').textContent = g.single
+          ? g.style.name + '  ·  ' + (T.duelHealth - g.health) + ' of ' + T.duelHealth + ' cuts landed'
+          : 'Kills  ' + g.score + '    ·    Best  ' + prefs.best
+        el('changeFoe').hidden = !g.single
+        el('retryText').textContent = g.single ? 'Rematch' : 'Retry'
         display('over')
       }
     }
@@ -235,7 +309,7 @@ class Stage extends Phaser.Scene {
       const k = Math.min(w / view.w, h / view.h)
       ctx.setTransform(k, 0, 0, k, w / 2 - 500 * k, h / 2 - 500 * k)
     }
-    const scene = duel?.style.home ?? 'menu'
+    const scene = duel?.style.home ?? (mode === 'pick' ? roster[selected].home : 'menu')
     if (scene !== this.background) {
       const land = el('land') as HTMLCanvasElement
       land.width = w
@@ -286,5 +360,5 @@ new Phaser.Game({
   render: { antialias: true },
 })
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Offline cache unavailable'))
+  void navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Offline cache unavailable'))
 }

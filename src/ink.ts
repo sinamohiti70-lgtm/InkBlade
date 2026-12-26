@@ -1,13 +1,14 @@
 import { type Line, type V, dist, lerp, sub, at, clamp } from './geometry'
 import { T } from './tuning'
 
-export type Result = 'strong' | 'weak' | 'slip' | 'through' | 'perfect' | 'guard' | 'kill'
+export type Result = 'strong' | 'weak' | 'slip' | 'through' | 'perfect' | 'guard' | 'hit' | 'kill'
 export type Segment = Line & { time: number; start: number; length: number }
 export class Stroke {
   segments: Segment[] = []
   length = 0
   result?: Result
   resolvedAt = 0
+  lastLanding = -Infinity
   contact?: number
   constructor(public last: V) {}
   get armed() {
@@ -50,7 +51,11 @@ export class Ink {
       this.amount + Math.max(0, to - Math.max(from, this.lastDraw + T.delay)) * T.refill,
     )
     this.strokes = this.strokes.filter(
-      (s) => s === this.active || to - (s.segments.at(-1)?.time ?? -Infinity) < T.life + T.fade,
+      (s) =>
+        s === this.active ||
+        to <
+          Math.max((s.segments.at(-1)?.time ?? -Infinity) + T.life, s.lastLanding, s.resolvedAt + T.flash) +
+            T.fade,
     )
   }
   begin(p: V) {

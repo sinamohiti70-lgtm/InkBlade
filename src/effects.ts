@@ -1,8 +1,9 @@
 import { type C, black, line, oval, paper, path, red, streak } from './brush'
-import { type V, v, add, sub, unit, mul, perp, dir, lerp, clamp, smooth } from './geometry'
+import { type V, v, add, sub, unit, mul, perp, dir, lerp, clamp, smooth, at, axis } from './geometry'
 import { type Effect, type Game } from './game'
 import { type Rig, type View } from './rig'
-import { body, katana, shadow } from './fighter'
+import { body, katana, scars, shadow } from './fighter'
+import type { Cut } from './cuts'
 import { T } from './tuning'
 import { random } from './ai'
 import { prefs } from './persistence'
@@ -22,9 +23,11 @@ for (let i = 0; i < 2600; i++) {
     rng() > 0.53 ? '#ffdbbd0c' : '#0002',
   )
 }
-function paint(c: C, r: Rig, time: number) {
+function paint(c: C, r: Rig, time: number, cuts: Cut[] = []) {
   body(c, r, time)
+  scars(c, r, cuts, false)
   katana(c, r)
+  scars(c, r, cuts, true)
   c.save()
   c.globalCompositeOperation = 'source-atop'
   c.translate(r.hip.x, r.hip.y)
@@ -47,7 +50,7 @@ function dissolve(c: C, g: Game, r: Rig) {
     path(c, [start, end, add(end, extend), add(start, extend)], true)
     c.clip()
     c.globalAlpha = 1 - smooth((u - 0.12) / 0.76)
-    paint(c, r, g.start)
+    paint(c, r, g.start, g.cuts)
     c.restore()
   }
 }
@@ -63,13 +66,55 @@ function glow(c: C, p: V, radius: number, color: string, strength: number) {
   c.fillRect(p.x - radius, p.y - radius, 2 * radius, 2 * radius)
   c.restore()
 }
+// Light catches the steel at the end of the windup. Only the part of the
+// sweep already travelled leaves a wash, so the current edge stays distinct.
+function swordLight(c: C, g: Game, r: Rig) {
+  const raised = g.windingUp && (g.phase === 'rearm' ? g.progress : g.preparation) >= T.raised
+  if (!raised && !g.attacking) return
+  const windup = g.phase === 'rearm' ? T.rearm : g.beat.prep - g.beat.charge
+  const wind = clamp(1 - (g.end - g.time) / ((1 - T.raised) * windup))
+  const intensity = raised ? smooth(wind) : 1
+  const blade = r.blade
+  c.save()
+  if (g.attacking && !prefs.reduced) {
+    let last = blade
+    for (let i = 1; i <= 6; i++) {
+      const old = g.bladeAgo((T.trail * i) / 6)
+      c.globalAlpha = 0.19 * (1 - i / 7)
+      path(c, [at(last, 0.12), last.b, old.b, at(old, 0.12)], true)
+      c.fillStyle = '#623820'
+      c.fill()
+      c.globalAlpha *= 1.6
+      streak(c, at(old, 0.48), old.b, 3.4, white)
+      last = old
+    }
+  }
+  const normal = perp(unit(axis(blade)))
+  const edge = (t: number) => add(at(blade, t), mul(normal, r.s * (t > 0.93 ? -3 : -9)))
+  c.globalAlpha = intensity
+  c.shadowColor = '#fffadc'
+  c.shadowBlur = 9
+  line(c, [edge(0.025), edge(0.88), edge(0.963)], 5 * r.s, white)
+  c.shadowBlur = 0
+  const p = edge(raised ? 0.2 + wind * 0.68 : 0.88)
+  const strength = (raised ? intensity : clamp(1 - g.progress * 3.6)) * (prefs.reduced ? 0.45 : 1)
+  if (strength > 0) {
+    glow(c, p, 39, white, strength * 0.85)
+    c.globalAlpha = strength
+    for (const theta of [0.23, 1.8]) {
+      const d = mul(dir(theta), (theta < 1 ? 54 : 31) * strength)
+      streak(c, sub(p, d), add(p, d), 4, white)
+    }
+  }
+  c.restore()
+}
 function trail(c: C, s: Stroke, now: number) {
   const { segments, result } = s
   const age = now - s.resolvedAt
   const hit = result === 'strong' || result === 'weak' || result === 'perfect'
   const broken = result === 'slip' || result === 'through'
-  const col =
-    result === 'kill' ? red : hit ? cyan : result === 'guard' ? white : broken ? '#d88539' : '#958f85'
+  const cut = result === 'kill' || result === 'hit'
+  const col = cut ? red : hit ? cyan : result === 'guard' ? white : broken ? '#d88539' : '#958f85'
   const rnd = random(333)
   c.save()
   c.lineCap = 'round'
@@ -79,25 +124,27 @@ function trail(c: C, s: Stroke, now: number) {
   function flush() {
     if (group.length < 2) return
     c.globalAlpha = previousAlpha * (broken ? 0.56 : 1)
-    if (hit || result === 'kill') {
+    if (hit || cut) {
       c.shadowBlur = 19
       c.shadowColor = col
       line(c, group, 12, col)
       c.shadowBlur = 0
     } else line(c, group, 8, col)
-    line(c, group, result === 'kill' ? 8 : 4, result === 'kill' ? '#ae0b03' : white)
+    line(c, group, cut ? 8 : 4, cut ? '#ae0b03' : white)
     group.length = 0
   }
   for (const l of segments) {
     const dt = now - l.time
-    if (dt > T.life + T.fade) continue
+    const ageAfterContact = result ? now - Math.max(l.time, s.resolvedAt) : 0
+    const lifetime = s.armed ? Math.max(T.life, T.attackDelay) : T.life
+    if (dt > lifetime + T.fade && (!result || ageAfterContact > T.fade)) continue
     if (broken && Math.abs(l.start - (s.contact ?? 0)) < age * 0.45) {
       flush()
       continue
     }
-    const alpha =
-      clamp((T.life + T.fade - dt) / T.fade) *
-      (hit || result === 'kill' ? 1 : 1 - 0.65 * clamp(dt / T.life))
+    const alpha = result
+      ? clamp(1 - Math.max(0, ageAfterContact - T.flash) / T.fade)
+      : clamp((lifetime + T.fade - dt) / T.fade) * (s.armed ? 0.94 : 0.58)
     if (Math.abs(previousAlpha - alpha) > 0.09) flush()
     if (!group.length) {
       group.push(l.a)
@@ -169,7 +216,7 @@ export class Effects {
     for (let i = 0; i < (prefs.reduced ? 15 : count); i++) {
       const velocity = mul(dir(rnd() * Math.PI * 2), 0.42 + rnd() ** 2 * 2.8)
       const color =
-        e.kind === 'kill' || e.kind === 'death'
+        e.kind === 'kill' || e.kind === 'hit' || e.kind === 'death'
           ? red
           : e.kind === 'guard'
             ? white
@@ -180,6 +227,7 @@ export class Effects {
     }
   }
   draw(c: C, g: Game, r: Rig, preview?: V) {
+    if (g.phase === 'won') return
     const time = g.time,
       delta = Math.max(0, time - this.lastTime)
     this.lastTime = time
@@ -195,7 +243,10 @@ export class Effects {
     shadow(c, r)
     c.globalAlpha = 1
     if (g.finishing) dissolve(c, g, r)
-    else paint(c, r, time)
+    else {
+      paint(c, r, time, g.cuts)
+      swordLight(c, g, r)
+    }
     c.restore()
     for (const stroke of g.ink.strokes) trail(c, stroke, time)
     if (preview && g.ink.active && !g.ink.exhausted) line(c, [g.ink.active.last, preview], 4, white)
@@ -214,7 +265,7 @@ export class Effects {
             ? white
             : slip
               ? gold
-              : e.kind === 'kill' || e.kind === 'death'
+              : e.kind === 'kill' || e.kind === 'hit' || e.kind === 'death'
                 ? red
                 : cyan
       glow(c, p, (slip ? 43 : 66) * fade + 18, col, fade * 0.74)

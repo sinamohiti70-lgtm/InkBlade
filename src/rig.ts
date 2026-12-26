@@ -4,6 +4,7 @@ import {
   sub,
   mul,
   dir,
+  dist,
   len,
   unit,
   perp,
@@ -56,12 +57,13 @@ function anchor(beat: Beat, follow: boolean) {
   const motion = dir((beat.direction * Math.PI) / 4)
   const axis = perp(motion)
   // Project the hands onto the winding side of the cut, then drive them forward.
-  const offset = add(mul(axis, -beat.mirror * (follow ? 336 : 270)), mul(motion, follow ? -149 : -219))
+  const offset = add(mul(axis, -beat.mirror * (follow ? 316 : 285)), mul(motion, follow ? -47 : -234))
   if (beat.direction === 1 || beat.direction === 3) {
     // Raise both wrists past the temple before the descending diagonal.
-    return v((beat.direction === 1 ? 1 : -1) * (follow ? 197 : 157), follow ? -379 : -479)
+    return v((beat.direction === 1 ? 1 : -1) * (follow ? 251 : 138), follow ? -295 : -479)
   }
-  return v(offset.x, clamp(offset.y - 157, -432, -31))
+  if (beat.direction === 6) return v(offset.x, follow ? -143 : 16)
+  return v(offset.x, clamp(offset.y - 157, -445, -31))
 }
 export function stance(b: Beat) {
   const side = Math.cos(b.wind - 0.44 * b.mirror) > 0.05 ? -1 : 1
@@ -72,15 +74,15 @@ export function stance(b: Beat) {
     angle: side === 1 ? rest.angle : Math.PI - rest.angle,
   }
 }
-export function prepare(beat: Beat, u: number, offset: number) {
+export function prepare(beat: Beat, u: number) {
   const start = stance(beat),
-    wind = smooth((u - T.guardWindow) / (1 - T.guardWindow))
+    wind = smooth((u - T.windup) / (T.raised - T.windup))
   const side = Math.sign(start.grip.x)
   return blend(
-    { ...start, angle: start.angle + offset },
+    start,
     {
       ...start,
-      lean: 53 * side,
+      lean: -27 * side,
       low: -26,
       size: 0.92,
       grip: anchor(beat, false),
@@ -93,11 +95,11 @@ export function prepare(beat: Beat, u: number, offset: number) {
 }
 export function swing(beat: Beat, u: number, bladeU = u) {
   const side = Math.sign(stance(beat).grip.x)
-  const start = prepare(beat, 1, 0),
+  const start = prepare(beat, 1),
     end = {
       ...rest,
       x: beat.side,
-      lean: 50 * side,
+      lean: 55 * side,
       low: 12,
       size: 1,
       grip: anchor(beat, true),
@@ -105,10 +107,32 @@ export function swing(beat: Beat, u: number, bladeU = u) {
       reach: 1.08,
       step: 2,
     }
-  const p = blend(start, end, 0.3 * u + 0.7 * u * u)
-  const blade = blend(start, end, 0.3 * bladeU + 0.7 * bladeU * bladeU)
+  // Ease out of the loaded stance, then carry the edge across the screen.
+  const drive = (t: number) => t * t * (2 - t)
+  const p = blend(start, end, drive(u))
+  const blade = blend(start, end, drive(bladeU))
   return { ...p, grip: blade.grip, angle: blade.angle, reach: blade.reach }
 }
+// Fold the hands toward the center for a low block so either ankle is in
+// reach. The body sinks into the stance while the feet stay planted.
+export function interceptPose(origin: Pose, rig: Rig, aim: V, speed: number) {
+  const { hip, blade, s } = rig
+  const low = aim.y >= hip.y - 20 * s
+  const side = Math.sign(origin.grip.x) || 1
+  const sink = low ? Math.max(0, 46 - origin.low) : 0
+  const grip = low ? v(side * 114, -195) : v(side * 250, -272)
+  const guard = add(hip, v(grip.x * s, (grip.y + sink) * s))
+  const angle = Math.atan2(aim.y - guard.y, aim.x - guard.x)
+  const target = { ...origin, low: origin.low + sink, reach: 1, angle, grip }
+  // Smoothstep reaches 1.5 times the average angular and linear velocity.
+  const duration = Math.max(
+    T.interceptMin,
+    (1.5 * Math.abs(turn(origin.angle, angle))) / (T.interceptTurn * speed),
+    (1.5 * dist(blade.a, guard)) / (T.interceptTravel * speed),
+  )
+  return { target, duration }
+}
+
 export function exposed(beat: Beat): Pose {
   const sign = Math.sign(stance(beat).grip.x)
   return {

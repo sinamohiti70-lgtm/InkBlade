@@ -2,14 +2,14 @@ import { prefs } from './persistence'
 import type { Effect } from './game'
 // Both music stems start on the same AudioContext tick and wrap at 36 seconds.
 export const assets = {
-  still: ['/audio/still.mp3', 36],
-  pressure: ['/audio/pressure.mp3', 36],
-  wind: ['/audio/wind.mp3', 18],
-  rush: ['/audio/rush.mp3', 0],
-  guard: ['/audio/guard.mp3', 0],
-  slip: ['/audio/slip.mp3', 0],
-  perfect: ['/audio/perfect.mp3', 0],
-  disperse: ['/audio/disperse.mp3', 0],
+  still: ['./audio/still.mp3', 36],
+  pressure: ['./audio/pressure.mp3', 36],
+  wind: ['./audio/wind.mp3', 18],
+  rush: ['./audio/rush.mp3', 0],
+  guard: ['./audio/guard.mp3', 0],
+  slip: ['./audio/slip.mp3', 0],
+  perfect: ['./audio/perfect.mp3', 0],
+  disperse: ['./audio/disperse.mp3', 0],
 } as const
 type Key = keyof typeof assets
 class Sound {
@@ -81,6 +81,8 @@ class Sound {
         return this.play('guard', 0.69)
       case 'strong':
         return this.play('perfect', 0.76)
+      case 'hit':
+        return this.play('disperse', 1.6)
       case 'kill':
       case 'death':
         return this.play('disperse', e.kind === 'kill' ? 1 : 0.67)

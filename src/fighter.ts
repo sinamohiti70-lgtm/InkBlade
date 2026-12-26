@@ -3,6 +3,7 @@ import { type Rig } from './rig'
 import { type V, v, add, mul, perp, unit, axis, lerp } from './geometry'
 import { random } from './ai'
 import { T } from './tuning'
+import { cutLine, faceAngle, onHand, type Cut } from './cuts'
 
 function disk(c: C, p: V, r: number, color = black) {
   const rnd = random(61)
@@ -31,7 +32,7 @@ function face(c: C, rig: Rig, time: number) {
   c.save()
   c.translate(p.x, p.y)
   c.scale(s, s)
-  c.rotate((rig.hip.x - p.x) * -0.00086)
+  c.rotate(faceAngle(rig))
   const rnd = random(81)
   brush(c, [v(-7, -82), v(-11, -120), v(-58, -155), v(-112, -134)], [9, 21, 17, 0])
   for (let i = 0; i < 36; i++) {
@@ -160,6 +161,20 @@ export function body(c: C, rig: Rig, time: number) {
     brush(c, [add(q, v(-42, 11)), add(q, v(39, -9))], [17, 19], color)
   }
   face(c, rig, time)
+}
+
+export function scars(c: C, rig: Rig, cuts: Cut[], hands: boolean) {
+  if (!cuts.length) return
+  c.save()
+  c.globalCompositeOperation = 'source-atop'
+  for (const cut of cuts) {
+    if (onHand(rig, cut) !== hands) continue
+    const { a, b } = cutLine(rig, cut)
+    const s = rig.s
+    brush(c, [a, lerp(a, b, 0.38), lerp(a, b, 0.74), b], [0, 7 * s, 5 * s, 0], '#d73822', 81, 0.45)
+    streak(c, lerp(a, b, 0.02), lerp(a, b, 0.98), 3.6 * s, ivory)
+  }
+  c.restore()
 }
 
 export function katana(c: C, rig: Rig) {

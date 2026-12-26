@@ -4,7 +4,9 @@ import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 await mkdir('artifacts', { recursive: true })
-const server = await preview({ preview: { port: 4193, host: '127.0.0.1', strictPort: true } })
+const base = '/InkBlade/'
+const site = 'http://127.0.0.1:4193' + base
+const server = await preview({ base, preview: { port: 4193, host: '127.0.0.1', strictPort: true } })
 const launch = (canvas = false) =>
   chromium.launch({ args: [canvas ? '--disable-webgl' : '--enable-unsafe-swiftshader'] })
 const errors = []
@@ -54,7 +56,9 @@ async function exercise(browser, width, height, touch, fallback = false) {
     })
   try {
     const requested = !fallback && !touch && width === 844
-    await page.goto('http://127.0.0.1:4193/?seed=51' + (requested ? '&renderer=webgl' : ''), {
+    // This seed misses its first emergency defense. The separate
+    // fixed-clock replay also covers a successful mid-swing interception.
+    await page.goto(site + '?seed=10' + (requested ? '&renderer=webgl' : ''), {
       waitUntil: 'networkidle',
     })
     await page.waitForSelector('#surface canvas')
@@ -65,6 +69,19 @@ async function exercise(browser, width, height, touch, fallback = false) {
     if (requested) assert.equal(renderer, 'WebGL')
     console.log(label, renderer)
     await snap('title')
+    assert.equal(await page.isChecked('#showAttackBar'), true)
+    await click('single')
+    await click('nextFoe')
+    await visible('picker')
+    await snap('picker')
+    assert.equal(await page.textContent('#foeName'), 'Ronin')
+    await click('fight')
+    await visible('vitality')
+    assert.equal(await page.textContent('#opponent'), 'Ronin')
+    assert.equal(await page.locator('#healthBar .full').count(), 4)
+    await snap('single')
+    await click('pause')
+    await click('leave')
     await click('help')
     await visible('how')
     await snap('guide')
@@ -93,12 +110,19 @@ async function exercise(browser, width, height, touch, fallback = false) {
       }
     })
     await click('play')
-    await visible('hud')
-    await swipe(505, 310, 685, 310)
+    await visible('drawFirst')
+    assert.equal(await page.isVisible('#vitality'), false)
+    await swipe(60, 175, 165, 175)
+    // Attack as the opponent raises the blade.
+    await page.waitForTimeout(1020)
+    await swipe(325, 550, 640, 550)
     await page.waitForFunction(() => document.getElementById('score').textContent === '1')
     await snap('split')
-    await page.waitForTimeout(930)
+    await visible('drawFirst')
     await snap('second')
+    await swipe(60, 175, 165, 175)
+    await visible('attackBar')
+    await snap('attack')
     await visible('over')
     assert.match(await page.innerText('#record'), /Kills\s+1.*Best\s+1/)
     if (!touch) await snap('over')
@@ -124,18 +148,24 @@ async function exercise(browser, width, height, touch, fallback = false) {
     await page.evaluate(() => window.dispatchEvent(new Event('blur')))
     await visible('pauseMenu')
     await click('leave')
+    await click('showAttackBar')
+    assert.equal(await page.isChecked('#showAttackBar'), false)
     if (fallback) assert.ok(failed >= 8)
     else {
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
+      assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), site)
       await context.setOffline(true)
       await page.reload({ waitUntil: 'networkidle' })
       await page.waitForSelector('#surface canvas')
       const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('inkblade.settings')))
       assert.equal(stored.best, 1)
       assert.equal(stored.mute, true)
+      assert.equal(stored.attackBar, false)
+      assert.equal(await page.isChecked('#showAttackBar'), false)
       await click('play')
-      await visible('hud')
+      await visible('drawFirst')
       await snap('offline')
+      await swipe(60, 175, 165, 175)
       await visible('over')
     }
     console.log('pass', label)
@@ -169,10 +199,11 @@ async function recordedDuel(browser) {
       )
     }
   })
-  await p.goto('http://127.0.0.1:4193/?seed=235', { waitUntil: 'networkidle' })
+  await p.goto(site + '?seed=235', { waitUntil: 'networkidle' })
   await p.waitForTimeout(1000)
+  let epoch = 10000
   const at = async (ms) => {
-    await p.evaluate((ms) => window.advance(ms + 10000), ms)
+    await p.evaluate((t) => window.advance(t), ms + epoch)
     await p.waitForTimeout(110)
   }
   const shot = async (name) => p.screenshot({ path: 'artifacts/' + name + '.png' })
@@ -184,22 +215,124 @@ async function recordedDuel(browser) {
   }
   await at(0)
   await p.click('#play')
-  await at(90)
+  const bar = p.locator('#attackBar')
+  await at(4000)
+  epoch += 4000
+  assert.equal(await p.locator('#drawFirst').isVisible(), true)
+  assert.equal(await bar.isVisible(), false)
   await shot('ready')
-  await at(1160)
+  await swipe(505, 310, 685, 310)
+  await at(319)
+  await shot('guard')
+  await at(550)
+  assert.equal(await p.locator('#score').textContent(), '0')
+  await at(1500)
+  assert.equal(await bar.isVisible(), false)
+  await shot('raised')
+  await at(1600)
+  assert.equal(await bar.isVisible(), true)
+  assert.equal(await bar.getAttribute('aria-valuenow'), '8')
+  await at(1960)
+  assert.equal(await bar.getAttribute('aria-valuenow'), '63')
+  await shot('swing')
+  await at(2150)
+  assert.equal(await bar.getAttribute('aria-valuenow'), '92')
+  assert.equal(await bar.evaluate((el) => el.classList.contains('perfect')), true)
+  await shot('timing')
   await swipe(215, 370, 810, 746)
-  await at(1189)
+  await at(2179)
+  assert.equal(await bar.isVisible(), false)
   await shot('parry')
-  await at(1350)
+  await at(2450)
   await shot('exposed')
   await swipe(410, 577, 713, 512)
-  await at(1400)
+  await at(2720)
+  assert.equal(await p.locator('#score').textContent(), '0')
+  await at(2850)
   await shot('finishing')
 
   assert.equal(await p.locator('#score').textContent(), '1')
 
+  await p.keyboard.press('p')
+  await p.click('#leave')
+  await at(3000)
+  await p.click('#play')
+  await swipe(60, 175, 165, 175)
+  await at(4620)
+  assert.equal(await bar.isVisible(), true)
+  await swipe(110, 886, 330, 886)
+  await at(4890)
+  assert.equal(await bar.isVisible(), false)
+  await shot('low-guard')
+  await at(5240)
+  // The low block must cancel the old 2200 ms deadline and the delayed strike.
+  assert.equal(await p.locator('#score').textContent(), '0')
+  assert.equal(await p.locator('#hud').isVisible(), true)
+  await at(5900)
+  assert.equal(await bar.isVisible(), true)
+  await at(6500)
+  assert.equal(await p.locator('#over').isVisible(), true)
+  await p.click('#back')
+  await p.click('#showAttackBar')
+  await at(7000)
+  await p.click('#play')
+  await swipe(60, 175, 165, 175)
+  await at(8890)
+  assert.equal(await bar.isVisible(), false)
+  assert.equal(await p.locator('#drawFirst').isVisible(), false)
+  await at(9300)
+  assert.equal(await p.locator('#over').isVisible(), true)
+  await p.click('#back')
+  await p.click('#showAttackBar')
+  await p.click('#single')
+  await p.keyboard.press('ArrowLeft')
+  assert.equal(await p.textContent('#foeName'), 'Master')
+  await p.click('#roster button[aria-label="Apprentice"]')
+  await at(10000)
+  epoch += 10000
+  await p.click('#fight')
+  await swipe(60, 175, 165, 175)
+  // Four parries and fresh cuts, using only player input against this seed.
+  const exchanges = [
+    [2117, [376, 656, 325, 521], 2358, [306, 403, 546, 303]],
+    [5108, [487, 647, 352, 597], 5350, [458, 529, 626, 613]],
+    [8117, [631, 596, 495, 645], 8358, [251, 768, 411, 698]],
+    [11158, [626, 312, 676, 447], 11400, [600, 509, 350, 637]],
+  ]
+  for (const [i, [parry, cross, cut, slash]] of exchanges.entries()) {
+    await at(parry)
+    assert.equal(await bar.isVisible(), true)
+    await swipe(...cross)
+    await at(cut)
+    await swipe(...slash)
+    await at(cut + 300)
+    assert.equal(await p.locator('#healthBar .full').count(), 4 - i)
+    await at(cut + 465)
+    assert.equal(await p.locator('#healthBar .full').count(), 3 - i)
+    if (i < 3) await at(cut + 1020)
+    await shot('single-cut-' + (i + 1))
+  }
+  await at(13200)
+  assert.equal(await p.textContent('#outcome'), 'Victory')
+  assert.equal(await p.isVisible('#over'), true)
+  await shot('victory')
+  await at(14000)
+  await p.click('#retry')
+  await at(16500)
+  assert.equal(await p.textContent('#opponent'), 'Apprentice')
+  assert.equal(await p.locator('#healthBar .full').count(), 4)
+  await swipe(60, 175, 165, 175)
+  await at(19000)
+  assert.equal(await p.textContent('#outcome'), 'Defeated')
+  await p.click('#changeFoe')
+  await p.click('#prevFoe')
+  assert.equal(await p.textContent('#foeName'), 'Master')
+  await p.click('#cancelPick')
+  assert.equal(await p.isVisible('#menu'), true)
   await p.close()
-  console.log('pass late parry and fresh counter')
+  console.log(
+    'pass waiting, timing bar, guards, counters, single duel, victory, rematch and opponent selection',
+  )
 }
 try {
   const browser = await launch()

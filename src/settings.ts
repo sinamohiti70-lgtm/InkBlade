@@ -8,6 +8,7 @@ function reflect() {
   field('effects').value = String(prefs.effects)
   field('motion').checked = prefs.reduced
   field('muted').checked = prefs.mute
+  field('showAttackBar').checked = prefs.attackBar
   el('mute').classList.toggle('muted', prefs.mute)
   el('mute').setAttribute('aria-label', prefs.mute ? 'Unmute' : 'Mute')
   sound.mix(sound.pressure)
@@ -21,6 +22,10 @@ export function close() {
 }
 export function options() {
   reflect()
+  field('showAttackBar').onchange = () => {
+    prefs.attackBar = field('showAttackBar').checked
+    save()
+  }
   el('mute').onclick = () => {
     prefs.mute = !prefs.mute
     reflect()

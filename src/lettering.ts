@@ -143,6 +143,7 @@ export function letter() {
   flecks(c, v(681, 138), 32, 40, black)
   seal(c, 753, 57, 0.84)
   for (const button of document.querySelectorAll('.action')) {
+    const ink = button.id === 'single' ? black : red
     const canvas = document.createElement('canvas')
     canvas.width = 780
     canvas.height = 212
@@ -161,11 +162,11 @@ export function letter() {
         [324, -2, 34],
         [345, -7, 25],
       ],
-      red,
+      ink,
       42,
     )
-    brush(paint, [v(6, 42), v(108, 38), v(299, 38), v(362, 24)], [0, 3, 2, 0], red, 23, 1.2)
-    brush(paint, [v(-9, -32), v(70, -39), v(332, -39)], [0, 2, 0], red, 14, 1)
-    flecks(paint, v(336, -25), 21, 25, red)
+    brush(paint, [v(6, 42), v(108, 38), v(299, 38), v(362, 24)], [0, 3, 2, 0], ink, 23, 1.2)
+    brush(paint, [v(-9, -32), v(70, -39), v(332, -39)], [0, 2, 0], ink, 14, 1)
+    flecks(paint, v(336, -25), 21, 25, ink)
   }
 }

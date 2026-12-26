@@ -16,13 +16,37 @@
       <div id="surface" aria-label="Draw a stroke to duel"></div>
       <section id="menu">
         <h1 aria-label="Inkblade"><canvas id="title" width="1800" height="560"></canvas></h1>
-        <button class="action" id="play">Duel</button>
+        <button class="action" id="play">Endless</button>
+        <button class="action" id="single">Single duel</button>
         <button id="help">
           <svg viewBox="0 0 24 24"><path d="M12 6Q6 2 2 5v14q5-3 10 0 5-3 10 0V5Q18 2 12 6v13" /></svg>How
           to play
         </button>
       </section>
+      <section id="picker" hidden aria-label="Single duel">
+        <h2>Choose opponent</h2>
+        <div id="choice">
+          <button id="prevFoe" aria-label="Previous opponent">
+            <svg viewBox="0 0 24 24"><path d="M16 4 7 12l9 8" /></svg>
+          </button>
+          <div aria-live="polite" aria-atomic="true">
+            <h3 id="foeName"></h3>
+            <span id="foeHome"></span>
+          </div>
+          <button id="nextFoe" aria-label="Next opponent">
+            <svg viewBox="0 0 24 24"><path d="M8 4l9 8-9 8" /></svg>
+          </button>
+        </div>
+        <div id="roster" role="group" aria-label="Opponents"></div>
+        <p id="rules"></p>
+        <button class="action" id="fight">Fight</button>
+        <button id="cancelPick">Main menu</button>
+      </section>
       <nav id="tools">
+        <label id="barToggle">
+          Attack bar
+          <input type="checkbox" id="showAttackBar" role="switch" />
+        </label>
         <button id="mute" aria-label="Mute">
           <svg viewBox="0 0 24 24">
             <path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor" />
@@ -50,8 +74,8 @@
               <path d="m58 24-4-11m14 25 16 1m-24 7-8 12" stroke="#b48a0d" />
             </svg>
             <h3>Cross the blade</h3>
-            Drag as the sword swings. Cross at a right angle for a strong block. A shallow stroke slips.
-            Lift and try again.
+            Draw first against each foe. When the sword swings, cross its edge at a right angle. The attack
+            bar fills until impact.
           </article>
           <article>
             <svg viewBox="0 0 128 82">
@@ -60,8 +84,8 @@
               <path d="m22 78 78-55" stroke="#bd2413" stroke-width="5" />
             </svg>
             <h3>Cut the opening</h3>
-            Watch for another swing. When the guard drops, draw a fresh stroke across the body. One hit ends
-            the duel.
+            Cuts take 0.35 seconds to land. A ready foe can turn the blade to catch them. When the guard
+            drops, lift and cut across the chest.
           </article>
           <article>
             <svg viewBox="0 0 128 82">
@@ -87,7 +111,18 @@
       <section id="hud" hidden>
         <div id="reserve">
           <span id="score">0</span>
+          <span id="inkLabel" hidden>Ink</span>
           <div id="well"><div id="ink"></div></div>
+        </div>
+        <div id="vitality" hidden>
+          <span id="opponent"></span>
+          <div id="healthBar" role="meter" aria-label="Opponent health" aria-valuemin="0"></div>
+        </div>
+        <div id="cue">
+          <span id="drawFirst" hidden>Draw the first cut</span>
+          <div id="attackBar" role="progressbar" aria-label="Opponent's attack" hidden>
+            <div id="attackFill"></div>
+          </div>
         </div>
         <button id="pause" aria-label="Pause">
           <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" /></svg>
@@ -100,10 +135,11 @@
         <button id="leave">Main menu</button>
       </section>
       <section id="over" class="modal" hidden>
-        <h2>Defeated</h2>
+        <h2 id="outcome">Defeated</h2>
         <p id="reason"></p>
         <p id="record"></p>
-        <button class="action" id="retry">Retry</button>
+        <button class="action" id="retry"><span id="retryText">Retry</span></button>
+        <button id="changeFoe" hidden>Choose opponent</button>
         <button id="back">Main menu</button>
       </section>
     </main>

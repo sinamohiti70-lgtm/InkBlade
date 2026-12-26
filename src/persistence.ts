@@ -3,6 +3,7 @@ export const prefs = {
   music: 0.45,
   effects: 0.75,
   mute: false,
+  attackBar: true,
   reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
 }
 try {

@@ -71,29 +71,29 @@ export function plan(seed: number, index: number, sequence: number) {
   return { style, beats }
 }
 
+// Defense ramps faster than the tempo of enemy cuts, including repeat encounters.
+export function guardProfile(style: Style, score: number) {
+  const progress = score / (score + T.guardScale)
+  const reaction = style.react * (T.reactionFactor - T.reactionGain * progress)
+  return {
+    reaction: Math.max(T.reactionFloor, Math.round(reaction)),
+    reflex: Math.max(T.reactionFloor, Math.round(reaction * T.interceptReaction)),
+    speed: 1 + progress * T.guardAcceleration,
+    fault: T.interceptFault + progress * (T.faultFloor - T.interceptFault),
+  }
+}
+
+// Only a delayed, already visible threat is passed to the guard controller.
 export class Watch {
-  seen: { p: V; time: number }[] = []
   offset = 0
-  follow(
-    now: number,
-    dt: number,
-    style: Style,
-    grip: V,
-    base: number,
-    guarding: boolean,
-    pressure: number,
-  ) {
-    while (this.seen.length && this.seen[0].time < now - style.react - T.memory) this.seen.shift()
-    const observed = this.seen.findLast((s) => s.time <= now - style.react)
-    const target =
-      observed && guarding
-        ? clamp(
-            turn(base, Math.atan2(observed.p.y - grip.y, observed.p.x - grip.x)),
-            -T.guardReach,
-            T.guardReach,
-          )
-        : 0
-    const max = T.guardSpeed * dt * (1 + pressure * 0.45)
-    this.offset += clamp(target - this.offset, -max, max)
+  lift = 0
+  follow(dt: number, target: V | undefined, grip: V, base: number, speedFactor: number) {
+    const speed = T.guardSpeed * dt * speedFactor
+    const lift = target ? clamp((target.y - grip.y) * 0.4, -T.guardLift, T.guardLift) : 0
+    const angle = target ? Math.atan2(target.y - grip.y - lift, target.x - grip.x) : base
+    const desired = clamp(turn(base, angle), -T.guardReach, T.guardReach)
+    const limit = target ? speed : speed * 0.52
+    this.offset += clamp(desired - this.offset, -limit, limit)
+    this.lift += clamp(lift - this.lift, -limit * T.guardLift, limit * T.guardLift)
   }
 }
